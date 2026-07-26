@@ -22,29 +22,21 @@ jobs:
       - name: Restore NuGet packages
         run: nuget restore AutomationDesigner.sln
 
-      - name: Create self-signed certificate
+      - name: Create and import code signing certificate
         shell: pwsh
         run: |
-          $cert = New-SelfSignedCertificate `
-            -Type CodeSigning `
-            -Subject "CN=AutomationDesigner Build" `
-            -CertStoreLocation "Cert:\CurrentUser\My" `
-            -KeyExportPolicy Exportable
+          $cert = New-SelfSignedCertificate -Type CodeSigning -Subject "CN=AutomationDesigner Build" -CertStoreLocation "Cert:\CurrentUser\My" -KeyExportPolicy Exportable
           $pwd = ConvertTo-SecureString -String "Build2024!" -Force -AsPlainText
-          Export-PfxCertificate `
-            -Cert $cert `
-            -FilePath "AutomationDesigner\AutomationDesigner_TemporaryKey.pfx" `
-            -Password $pwd
-          Write-Host "Certificate created successfully"
+          $pfxPath = Join-Path $env:GITHUB_WORKSPACE "AutomationDesigner\AutomationDesigner_TemporaryKey.pfx"
+          Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $pwd
+          Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation "Cert:\CurrentUser\My" -Password $pwd
+          "CERT_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Certificate created and imported. Thumbprint: $($cert.Thumbprint)"
 
       - name: Build Solution
-        run: >
-          msbuild AutomationDesigner.sln
-          /p:Configuration=Release
-          /p:Platform="Any CPU"
-          /p:SignManifests=true
-          /p:ManifestKeyFile="AutomationDesigner_TemporaryKey.pfx"
-          /verbosity:minimal
+        shell: pwsh
+        run: |
+          msbuild AutomationDesigner.sln /p:Configuration=Release /p:Platform="Any CPU" /p:SignManifests=true /p:ManifestKeyFile="" /p:ManifestCertificateThumbprint=$env:CERT_THUMBPRINT /verbosity:minimal
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
