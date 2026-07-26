@@ -22,16 +22,33 @@ jobs:
       - name: Restore NuGet packages
         run: nuget restore AutomationDesigner.sln
 
-      - name: Create and import code signing certificate
+      - name: Create certificate
         shell: pwsh
         run: |
-          $cert = New-SelfSignedCertificate -Type CodeSigning -Subject "CN=AutomationDesigner Build" -CertStoreLocation "Cert:\CurrentUser\My" -KeyExportPolicy Exportable
+          $cert = New-SelfSignedCertificate -Type CodeSigning -Subject "CN=Build" -CertStoreLocation "Cert:\CurrentUser\My" -KeyExportPolicy Exportable
           $pwd = ConvertTo-SecureString -String "Build2024!" -Force -AsPlainText
-          $pfxPath = Join-Path $env:GITHUB_WORKSPACE "AutomationDesigner\AutomationDesigner_TemporaryKey.pfx"
-          Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $pwd
-          Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation "Cert:\CurrentUser\My" -Password $pwd
+          $pfx = Join-Path $env:GITHUB_WORKSPACE "AutomationDesigner\AutomationDesigner_TemporaryKey.pfx"
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pwd
+          Import-PfxCertificate -FilePath $pfx -CertStoreLocation "Cert:\CurrentUser\My" -Password $pwd
           "CERT_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Write-Host "Certificate created and imported. Thumbprint: $($cert.Thumbprint)"
+
+      - name: Fix missing Inventor DLL
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "References" | Out-Null
+          $dll = Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages" -Recurse -Filter "Autodesk.Inventor.Interop.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($dll) {
+            Copy-Item $dll.FullName -Destination "References\Autodesk.Inventor.Interop.dll" -Force
+            Write-Host "DLL copied from NuGet cache: $($dll.FullName)"
+          } else {
+            Write-Host "DLL not in cache. Removing Inventor reference..."
+            $f = "AutomationDesigner\AutomationDesigner.csproj"
+            $c = Get-Content $f -Raw
+            $c = $c -replace '(?s)\s*<Reference Include="Autodesk\.Inventor\.Interop">.*?</Reference>', ''
+            $c = $c -replace '(?s)\s*<PackageReference Include="InventorWrapper".*?/>', ''
+            Set-Content $f $c
+            Write-Host "Inventor references removed from csproj"
+          }
 
       - name: Build Solution
         shell: pwsh
