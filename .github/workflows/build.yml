@@ -73,7 +73,7 @@ jobs:
           $install += '@echo off'
           $install += 'set "SRC=%~dp0"'
           $install += 'set "SRC=%SRC:~0,-1%"'
-          $install += 'set "DST=C:\AutomationDesigner"'
+          $install += 'set "DST=%LOCALAPPDATA%\AutomationDesigner"'
           $install += 'echo === AutomationDesigner Installer ==='
           $install += 'echo [1/3] Copying files to %DST% ...'
           $install += 'if not exist "%DST%" mkdir "%DST%"'
@@ -95,7 +95,7 @@ jobs:
           $uninstall = @()
           $uninstall += '@echo off'
           $uninstall += 'reg delete "HKCU\Software\Microsoft\Office\Excel\Addins\AutomationDesigner" /f'
-          $uninstall += 'rmdir /S /Q "C:\AutomationDesigner"'
+          $uninstall += 'rmdir /S /Q "%LOCALAPPDATA%\AutomationDesigner"'
           $uninstall += 'echo Uninstalled.'
           $uninstall += 'pause'
           $uninstall | Set-Content -Path (Join-Path $pkg "UNINSTALL.bat") -Encoding ASCII
