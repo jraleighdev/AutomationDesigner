@@ -35,19 +35,31 @@ jobs:
       - name: Fix missing Inventor DLL
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "References" | Out-Null
+          Write-Host "=== Searching for Autodesk.Inventor.Interop.dll ==="
           $dll = Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages" -Recurse -Filter "Autodesk.Inventor.Interop.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          
           if ($dll) {
+            Write-Host "FOUND: $($dll.FullName)"
+            New-Item -ItemType Directory -Force -Path "References" | Out-Null
+            New-Item -ItemType Directory -Force -Path "AutomationDesigner\References" | Out-Null
             Copy-Item $dll.FullName -Destination "References\Autodesk.Inventor.Interop.dll" -Force
-            Write-Host "DLL copied from NuGet cache: $($dll.FullName)"
+            Copy-Item $dll.FullName -Destination "AutomationDesigner\References\Autodesk.Inventor.Interop.dll" -Force
+            Write-Host "DLL copied to BOTH locations"
           } else {
-            Write-Host "DLL not in cache. Removing Inventor reference..."
+            Write-Host "NOT FOUND in NuGet cache. Removing Inventor from csproj..."
             $f = "AutomationDesigner\AutomationDesigner.csproj"
-            $c = Get-Content $f -Raw
-            $c = $c -replace '(?s)\s*<Reference Include="Autodesk\.Inventor\.Interop">.*?</Reference>', ''
-            $c = $c -replace '(?s)\s*<PackageReference Include="InventorWrapper".*?/>', ''
-            Set-Content $f $c
-            Write-Host "Inventor references removed from csproj"
+            $lines = Get-Content $f
+            $result = @()
+            $skip = $false
+            foreach ($line in $lines) {
+              if ($line -match '<Reference Include="Autodesk\.Inventor\.Interop"') { $skip = $true; continue }
+              if ($skip -and $line -match '</Reference>') { $skip = $false; continue }
+              if ($skip) { continue }
+              if ($line -match '<PackageReference Include="InventorWrapper"') { continue }
+              $result += $line
+            }
+            $result | Set-Content $f
+            Write-Host "Inventor references removed line-by-line"
           }
 
       - name: Build Solution
