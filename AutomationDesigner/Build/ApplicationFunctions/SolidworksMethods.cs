@@ -22,6 +22,46 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             var dim = doc.GetSolidworksDimension("D1@Sketch1");
         }
 
+        private object FindComField(object root, string pattern)
+        {
+            if (root == null) return null;
+            var fields = root.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            foreach (var f in fields)
+            {
+                if ((f.FieldType.FullName ?? "").Contains(pattern))
+                {
+                    var v = f.GetValue(root);
+                    if (v != null) return v;
+                }
+            }
+            return null;
+        }
+
+        private object GetComPropertyManager(SolidworksDocument document)
+        {
+            var cfg = document.ActiveConfiguration;
+
+            var iconfig = FindComField(cfg, "IConfiguration");
+            if (iconfig == null) iconfig = FindComField(cfg, "Configuration");
+
+            if (iconfig != null)
+            {
+                var prop = iconfig.GetType().GetProperty("CustomPropertyManager");
+                if (prop != null)
+                {
+                    var v = prop.GetValue(iconfig);
+                    if (v != null) return v;
+                }
+                var fld = FindComField(iconfig, "CustomPropertyManager");
+                if (fld != null) return fld;
+            }
+
+            var direct = FindComField(document.ActiveConfiguration.Properties, "CustomPropertyManager");
+            if (direct != null) return direct;
+
+            return null;
+        }
+
         public void SetDimValue(SolidworksDocument workingDocument, string name, string configuration, double value)
         {
             var dim = workingDocument.GetSolidworksDimension(name);
@@ -224,40 +264,43 @@ namespace AutomationDesigner.Build.ApplicationFunctions
 
         public string GetProperty(SolidworksDocument document, string propertyName)
         {
-            var value = "";
             try
             {
-                var props = document.ActiveConfiguration.Properties;
-                try
+                var cpm = GetComPropertyManager(document);
+                if (cpm != null)
                 {
-                    var propsType = props.GetType();
-                    var comField = propsType
-                        .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
-                        .FirstOrDefault(f => f.FieldType.Name.Contains("ICustomPropertyManager")
-                                          || f.FieldType.Name == "CustomPropertyManager");
-                    if (comField != null)
+                    var mi = cpm.GetType().GetMethod("Get6") ?? cpm.GetType().GetMethod("Get5");
+                    if (mi != null)
                     {
-                        dynamic comManager = comField.GetValue(props);
-                        if (comManager != null)
+                        var ps = mi.GetParameters();
+                        var args = new object[ps.Length];
+                        args[0] = propertyName;
+                        if (ps.Length > 1) args[1] = false;
+                        for (int k = 2; k < ps.Length; k++)
                         {
-                            string resolvedValue = "";
-                            string valueStr = "";
-                            var wasResolvable = comManager.Get6(propertyName, false, out valueStr, out resolvedValue);
-                            if (wasResolvable && !string.IsNullOrEmpty(resolvedValue))
-                            {
-                                return resolvedValue;
-                            }
+                            args[k] = ps[k].ParameterType.IsValueType ? Activator.CreateInstance(ps[k].ParameterType) : null;
                         }
+                        mi.Invoke(cpm, args);
+
+                        if (ps.Length >= 4 && args[3] is string s3 && !string.IsNullOrEmpty(s3)) return s3;
+                        if (ps.Length >= 3 && args[2] is string s2 && !string.IsNullOrEmpty(s2)) return s2;
                     }
                 }
-                catch { /* fallback */ }
-                value = props.GetValue(propertyName);
+            }
+            catch (Exception ex)
+            {
+                LogManager.Add($"Get6 failed: {ex.Message}");
+            }
+
+            try
+            {
+                return document.ActiveConfiguration.Properties.GetValue(propertyName);
             }
             catch (Exception ex)
             {
                 LogManager.Add(ex.Message);
+                return "";
             }
-            return value;
         }
 
         public List<string> GetAllPropertyNames(SolidworksDocument document)
@@ -265,23 +308,18 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             var names = new List<string>();
             try
             {
-                var props = document.ActiveConfiguration.Properties;
-                var propsType = props.GetType();
-                var comField = propsType
-                    .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
-                    .FirstOrDefault(f => f.FieldType.Name.Contains("ICustomPropertyManager")
-                                      || f.FieldType.Name == "CustomPropertyManager");
-                if (comField != null)
+                var cpm = GetComPropertyManager(document);
+                if (cpm != null)
                 {
-                    dynamic comManager = comField.GetValue(props);
-                    if (comManager != null)
+                    var mi = cpm.GetType().GetMethod("GetNames");
+                    if (mi != null)
                     {
-                        var namesArray = comManager.GetNames();
-                        if (namesArray != null)
+                        var result = mi.Invoke(cpm, null) as Array;
+                        if (result != null)
                         {
-                            foreach (string n in namesArray)
+                            foreach (var item in result)
                             {
-                                names.Add(n);
+                                if (item != null) names.Add(item.ToString());
                             }
                         }
                     }
