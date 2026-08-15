@@ -254,7 +254,23 @@ namespace AutomationDesigner.Build.ApplicationFunctions
 
             try
             {
-                value = document.ActiveConfiguration.Properties.GetValue(propertyName);
+                dynamic props = document.ActiveConfiguration.Properties;
+
+                // اول سعی کن مقدار محاسبه‌شده (Evaluated) رو بخونی
+                try { value = props.GetResolvedValue(propertyName); }
+                catch
+                {
+                    try { value = props.GetEvaluatedValue(propertyName); }
+                    catch
+                    {
+                        try { value = props.GetValue(propertyName, true); }
+                        catch
+                        {
+                            // اگه هیچ‌کدوم نبود، همون روش قدیمی
+                            value = props.GetValue(propertyName);
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {
