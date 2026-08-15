@@ -41,58 +41,74 @@
             <TextBox Grid.Column="4" FontSize="12" Height="12" Width="200" HorizontalAlignment="Right" VerticalAlignment="Top" Text="{Binding SelectedCellName, Mode=TwoWay, NotifyOnSourceUpdated=True}"  ></TextBox>
         </Grid>
 
-        <!-- Grid Tabs -->
+               <!-- Grid Tabs -->
         <TabControl Margin="0 5 0 0">
 
             <!-- Dimension Tab -->
             <TabItem Header="Dimensions">
-                <DataGrid ItemsSource="{Binding Dimensions}" SelectedItem="{Binding SelectedDimension}" AutoGenerateColumns="false">
-                    <DataGrid.Columns>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    
+                    <!-- Filter Box for Dimensions -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="5">
+                        <Label Content="Filter:" VerticalAlignment="Center" FontWeight="Bold"/>
+                        <TextBox Width="300" Height="25" VerticalContentAlignment="Center" 
+                                 Text="{Binding DimensionFilterText, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
 
-                        <!-- Add the data to the sheet -->
-                        <DataGridTemplateColumn Header="Action" Width="*">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Command="{Binding Path=DataContext.AddDimensionCommand, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type DataGrid}}}">
-                                        <Image Height="16px" Width="16px" Source="/AutomationDesigner;component/Icons/icons8-plus-16.png"  />
-                                    </Button>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-
-                        <!-- Dimension Name -->
-                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
-
-                        <!-- Value -->
-                        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding FilteredDimensions}" SelectedItem="{Binding SelectedDimension}" AutoGenerateColumns="false">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Action" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding Path=DataContext.AddDimensionCommand, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type DataGrid}}}">
+                                            <Image Height="16px" Width="16px" Source="/AutomationDesigner;component/Icons/icons8-plus-16.png"  />
+                                        </Button>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
             </TabItem>
 
             <!-- Feature Tab -->
             <TabItem Header="Features">
-                <DataGrid ItemsSource="{Binding Features}" SelectedItem="{Binding SelectedFeature}" AutoGenerateColumns="false" >
-                    <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Action" Width="*">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Command="{Binding Path=DataContext.AddFeatureCommand, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type DataGrid}}}">
-                                        <Image Height="16px" Width="16px" Source="/AutomationDesigner;component/Icons/icons8-plus-16.png"  />
-                                    </Button>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" >
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="User" Binding="{Binding FeatureType}" Width="*">
+                    <!-- Filter Box for Features -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="5">
+                        <Label Content="Filter:" VerticalAlignment="Center" FontWeight="Bold"/>
+                        <TextBox Width="300" Height="25" VerticalContentAlignment="Center" 
+                                 Text="{Binding FeatureFilterText, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
 
-                        </DataGridTextColumn>
-                        <DataGridCheckBoxColumn Header="Value" Binding="{Binding Suppressed}" Width="*">
-
-                        </DataGridCheckBoxColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding FilteredFeatures}" SelectedItem="{Binding SelectedFeature}" AutoGenerateColumns="false" >
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Action" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding Path=DataContext.AddFeatureCommand, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type DataGrid}}}">
+                                            <Image Height="16px" Width="16px" Source="/AutomationDesigner;component/Icons/icons8-plus-16.png"  />
+                                        </Button>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                            <DataGridTextColumn Header="User" Binding="{Binding FeatureType}" Width="*" />
+                            <DataGridCheckBoxColumn Header="Value" Binding="{Binding Suppressed}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
             </TabItem>
         </TabControl>
 
