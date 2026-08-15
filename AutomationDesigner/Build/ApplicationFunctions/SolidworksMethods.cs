@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Reflection;
 
 namespace AutomationDesigner.Build.ApplicationFunctions
 {
@@ -254,23 +255,35 @@ namespace AutomationDesigner.Build.ApplicationFunctions
 
             try
             {
-                dynamic props = document.ActiveConfiguration.Properties;
+                var props = document.ActiveConfiguration.Properties;
 
-                // اول سعی کن مقدار محاسبه‌شده (Evaluated) رو بخونی
-                try { value = props.GetResolvedValue(propertyName); }
-                catch
+                // تلاش برای استفاده از API خام SOLIDWORKS (Get6 برای Evaluated Value)
+                try
                 {
-                    try { value = props.GetEvaluatedValue(propertyName); }
-                    catch
+                    var propsType = props.GetType();
+                    var comField = propsType
+                        .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
+                        .FirstOrDefault(f => f.FieldType.Name.Contains("ICustomPropertyManager")
+                                          || f.FieldType.Name == "CustomPropertyManager");
+
+                    if (comField != null)
                     {
-                        try { value = props.GetValue(propertyName, true); }
-                        catch
+                        dynamic comManager = comField.GetValue(props);
+                        if (comManager != null)
                         {
-                            // اگه هیچ‌کدوم نبود، همون روش قدیمی
-                            value = props.GetValue(propertyName);
+                            string resolvedValue = "";
+                            string valueStr = "";
+                            var wasResolvable = comManager.Get6(propertyName, false, out valueStr, out resolvedValue);
+                            if (wasResolvable && !string.IsNullOrEmpty(resolvedValue))
+                            {
+                                return resolvedValue;
+                            }
                         }
                     }
                 }
+                catch { /* fallback to old method */ }
+
+                value = props.GetValue(propertyName);
             }
             catch (Exception ex)
             {
@@ -279,7 +292,46 @@ namespace AutomationDesigner.Build.ApplicationFunctions
 
             return value;
         }
+            catch (Exception ex)
+            {
+                LogManager.Add(ex.Message);
+            }
 
+            return value;
+        }
+                public List<string> GetAllPropertyNames(SolidworksDocument document)
+        {
+            var names = new List<string>();
+            try
+            {
+                var props = document.ActiveConfiguration.Properties;
+                var propsType = props.GetType();
+                var comField = propsType
+                    .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
+                    .FirstOrDefault(f => f.FieldType.Name.Contains("ICustomPropertyManager")
+                                      || f.FieldType.Name == "CustomPropertyManager");
+                if (comField != null)
+                {
+                    dynamic comManager = comField.GetValue(props);
+                    if (comManager != null)
+                    {
+                        var namesArray = comManager.GetNames();
+                        if (namesArray != null)
+                        {
+                            foreach (string n in namesArray)
+                            {
+                                names.Add(n);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogManager.Add($"Could not get property names: {ex.Message}");
+            }
+            return names;
+        }
         public void ShowConfiguration(SolidworksDocument document, string configurationName)
         {
             if (document.ConfigurationExists(configurationName))
