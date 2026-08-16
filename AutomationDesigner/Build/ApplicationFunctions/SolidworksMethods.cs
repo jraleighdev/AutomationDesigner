@@ -5,9 +5,11 @@ using SolidworksWrapper.Constants;
 using SolidworksWrapper.Documents;
 using SolidworksWrapper.Enums;
 using SolidworksWrapper.General;
+using SwInterop = SolidWorks.Interop.sldworks;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -19,13 +21,6 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         {
             var doc = SolidworksApplication.ActiveDocument;
             var dim = doc.GetSolidworksDimension("D1@Sketch1");
-        }
-
-        private dynamic GetActiveModel()
-        {
-            var app = System.Runtime.InteropServices.Marshal.GetActiveObject("SldWorks.Application");
-            dynamic d = app;
-            return d.ActiveDoc;
         }
 
         public void SetDimValue(SolidworksDocument workingDocument, string name, string configuration, double value)
@@ -232,39 +227,34 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         {
             try
             {
-                dynamic model = GetActiveModel();
-                if (model != null)
+                var props = document.ActiveConfiguration.Properties;
+                var f = props.GetType().GetField("_propertyManager", BindingFlags.NonPublic | BindingFlags.Instance);
+
+                if (f == null)
                 {
-                    // اول پروپرتی‌های مخصوص کانفیگ فعال (Configuration Specific)
-                    try
+                    LogManager.Add($"PM field not found on {props.GetType().FullName}");
+                }
+                else
+                {
+                    var cpm = f.GetValue(props) as SwInterop.ICustomPropertyManager;
+
+                    if (cpm == null)
                     {
-                        dynamic cfg = model.ActiveConfiguration;
-                        dynamic cpm = cfg.CustomPropertyManager;
+                        LogManager.Add("PM cast failed");
+                    }
+                    else
+                    {
                         string v = ""; string rv = ""; bool wr = false; bool sw = false;
                         cpm.Get6(propertyName, false, ref v, ref rv, ref wr, ref sw);
+
                         if (!string.IsNullOrEmpty(rv)) return rv;
                         if (!string.IsNullOrEmpty(v)) return v;
                     }
-                    catch { }
-
-                    // بعد پروپرتی‌های عمومی فایل (Custom Tab)
-                    try
-                    {
-                        dynamic ext = model.Extension;
-                        dynamic cpm2 = ext.CustomPropertyManager[""];
-                        string v2 = ""; string rv2 = ""; bool wr2 = false; bool sw2 = false;
-                        cpm2.Get6(propertyName, false, ref v2, ref rv2, ref wr2, ref sw2);
-                        if (!string.IsNullOrEmpty(rv2)) return rv2;
-                        if (!string.IsNullOrEmpty(v2)) return v2;
-                    }
-                    catch { }
-
-                    LogManager.Add($"Get6 returned empty for {propertyName}");
                 }
             }
             catch (Exception ex)
             {
-                LogManager.Add($"COM Get6 failed: {ex.Message}");
+                LogManager.Add($"Get6 path failed: {ex.Message}");
             }
 
             try
@@ -283,33 +273,20 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             var names = new List<string>();
             try
             {
-                dynamic model = GetActiveModel();
-                if (model != null)
+                foreach (var n in document.ActiveConfiguration.Properties)
                 {
-                    var collectors = new List<dynamic>();
-                    try { collectors.Add(model.ActiveConfiguration.CustomPropertyManager); } catch { }
-                    try { collectors.Add(model.Extension.CustomPropertyManager[""]); } catch { }
-
-                    foreach (dynamic cpm in collectors)
-                    {
-                        object result = cpm.GetNames();
-                        var arr = result as Array;
-                        if (arr == null) continue;
-                        foreach (var item in arr)
-                        {
-                            if (item != null)
-                            {
-                                var n = item.ToString();
-                                if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
-                            }
-                        }
-                    }
+                    if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
                 }
             }
-            catch (Exception ex)
+            catch { }
+            try
             {
-                LogManager.Add($"Could not get property names: {ex.Message}");
+                foreach (var n in document.Properties)
+                {
+                    if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+                }
             }
+            catch { }
             return names;
         }
 
