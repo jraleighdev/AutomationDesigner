@@ -8,7 +8,6 @@ using SolidworksWrapper.General;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -224,80 +223,16 @@ namespace AutomationDesigner.Build.ApplicationFunctions
 
         public string GetProperty(SolidworksDocument document, string propertyName)
         {
-            // ===== مسیر ۱: Reflection از فیلد _configuration =====
+            var value = "";
             try
             {
-                var cfg = document.ActiveConfiguration;
-                var fc = cfg.GetType().GetField("_configuration", BindingFlags.NonPublic | BindingFlags.Instance);
-                LogManager.Add($"P1 field={fc != null}");
-                if (fc != null)
-                {
-                    var iconfig = fc.GetValue(cfg);
-                    LogManager.Add($"P1 iconfig={iconfig != null}");
-                    if (iconfig != null)
-                    {
-                        var pi = fc.FieldType.GetProperty("CustomPropertyManager");
-                        LogManager.Add($"P1 prop={pi != null}");
-                        if (pi != null)
-                        {
-                            var cpm = pi.GetValue(iconfig);
-                            LogManager.Add($"P1 cpm={cpm != null}");
-                            if (cpm != null)
-                            {
-                                var mi = pi.PropertyType.GetMethod("Get6");
-                                LogManager.Add($"P1 get6={mi != null}");
-                                if (mi != null)
-                                {
-                                    object[] args = new object[] { propertyName, false, "", "", false, false };
-                                    mi.Invoke(cpm, args);
-                                    var rv = args[3] as string;
-                                    var v = args[2] as string;
-                                    LogManager.Add($"P1 result rv={rv} v={v}");
-                                    if (!string.IsNullOrEmpty(rv)) return rv;
-                                    if (!string.IsNullOrEmpty(v)) return v;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                LogManager.Add($"P1 ex: {ex.Message}");
-            }
-
-            // ===== مسیر ۲: COM مستقیم با dynamic قدم‌به‌قدم =====
-            try
-            {
-                var app = System.Runtime.InteropServices.Marshal.GetActiveObject("SldWorks.Application");
-                dynamic d = app;
-                dynamic model = d.ActiveDoc;
-                LogManager.Add("P2 activedoc ok");
-                dynamic cfg2 = model.ActiveConfiguration;
-                LogManager.Add("P2 cfg ok");
-                dynamic cpm2 = cfg2.CustomPropertyManager;
-                LogManager.Add("P2 cpm ok");
-                string v2 = ""; string rv2 = ""; bool w2 = false; bool s2 = false;
-                cpm2.Get6(propertyName, false, ref v2, ref rv2, ref w2, ref s2);
-                LogManager.Add($"P2 result rv={rv2} v={v2}");
-                if (!string.IsNullOrEmpty(rv2)) return rv2;
-                if (!string.IsNullOrEmpty(v2)) return v2;
-            }
-            catch (Exception ex)
-            {
-                LogManager.Add($"P2 ex: {ex.Message}");
-            }
-
-            // ===== مسیر ۳: روش قدیمی =====
-            try
-            {
-                return document.ActiveConfiguration.Properties.GetValue(propertyName);
+                value = document.ActiveConfiguration.Properties.GetValue(propertyName);
             }
             catch (Exception ex)
             {
                 LogManager.Add(ex.Message);
-                return "";
             }
+            return value;
         }
 
         public List<string> GetAllPropertyNames(SolidworksDocument document)
