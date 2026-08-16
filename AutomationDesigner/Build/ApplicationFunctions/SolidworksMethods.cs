@@ -1,4 +1,4 @@
-﻿using AutomationDesigner.Enums;
+using AutomationDesigner.Enums;
 using AutomationDesigner.Logs;
 using SolidworksWrapper;
 using SolidworksWrapper.Constants;
@@ -18,22 +18,18 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         public void Test()
         {
             var doc = SolidworksApplication.ActiveDocument;
-
             var dim = doc.GetSolidworksDimension("D1@Sketch1");
         }
 
         public void SetDimValue(SolidworksDocument workingDocument, string name, string configuration, double value)
         {
             var dim = workingDocument.GetSolidworksDimension(name);
-
             if (dim == null)
             {
                 LogManager.Add($"Could not find dimension {name} in {workingDocument.Name}");
                 return;
             }
-
             double convertedValue;
-
             switch (dim.Type)
             {
                 case DimensionTypes.Linear:
@@ -45,9 +41,8 @@ namespace AutomationDesigner.Build.ApplicationFunctions
                 case DimensionTypes.Integer:
                 default:
                     convertedValue = value;
-                    break;  
+                    break;
             }
-
             var success = dim.SetValue(convertedValue, string.IsNullOrEmpty(configuration) ? ConfigurationOptions.ThisConfiguration
                                                                                            : ConfigurationOptions.SpecifyConfiguration,
                                                                                            configuration);
@@ -60,15 +55,13 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         public string GetDimValue(SolidworksDocument workingDocument, string name, string configuration)
         {
             var dim = workingDocument.GetSolidworksDimension(name);
-
             if (dim == null)
             {
                 LogManager.Add($"Could not find dimension {name} in {workingDocument.Name}");
                 return "";
             }
-
-            double value = dim.GetValue(string.IsNullOrEmpty(configuration) ? ConfigurationOptions.ThisConfiguration 
-                                                                            : ConfigurationOptions.SpecifyConfiguration, 
+            double value = dim.GetValue(string.IsNullOrEmpty(configuration) ? ConfigurationOptions.ThisConfiguration
+                                                                            : ConfigurationOptions.SpecifyConfiguration,
                                                                             configuration);
             double convertedValue;
             switch (dim.Type)
@@ -84,7 +77,6 @@ namespace AutomationDesigner.Build.ApplicationFunctions
                     convertedValue = value;
                     break;
             }
-
             return convertedValue.ToString();
         }
 
@@ -96,19 +88,16 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         public string GetEquation(SolidworksDocument workingDocument, string name)
         {
             var equation = workingDocument.Equations.GetEquation(name);
-
             if (equation == null)
             {
                 LogManager.Add($"Could not find equation {name} in {workingDocument.Name}");
             }
-
             return equation == null ? "" : equation.Value.ToString();
         }
 
         public void SetVisiblity(SolidworksDocument document, string name, bool visibilty, string featureType)
         {
             document.ClearSelection();
-
             try
             {
                 switch (featureType)
@@ -116,14 +105,11 @@ namespace AutomationDesigner.Build.ApplicationFunctions
                     case FeatureTypes.Component:
                         document.Select(name, FeatureTypes.Component);
                         break;
-                    
                 }
-
                 if (document.SelectedCount() != 1)
                 {
                     throw new Exception($"Could not find {name} in {document.Name}");
                 }
-
                 if (visibilty)
                 {
                     document.ShowSelected();
@@ -142,9 +128,7 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         public void Suppression(SolidworksDocument document, string name, string value, SuppresionType suppresionType)
         {
             var status = value.ToUpper() == "S";
-
             document.ClearSelection();
-
             try
             {
                 switch (suppresionType)
@@ -165,12 +149,10 @@ namespace AutomationDesigner.Build.ApplicationFunctions
                         document.Select(name, FeatureTypes.Folder);
                         break;
                 }
-
                 if (document.SelectedCount() != 1)
                 {
                     throw new Exception($"Could not find {name} in {document.Name}");
                 }
-
                 if (status)
                 {
                     document.SuppressSelected();
@@ -179,7 +161,6 @@ namespace AutomationDesigner.Build.ApplicationFunctions
                 {
                     document.UnsuppressSelected();
                 }
-
             }
             catch (Exception ex)
             {
@@ -190,17 +171,13 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         public void SetComponentConfiguration(SolidworksDocument document, string componentName, string configurationName)
         {
             document.ClearSelection();
-
             document.Select(componentName, FeatureTypes.Component);
-
             if (document.SelectedCount() != 1)
             {
                 LogManager.Add($"Could not find {componentName} in {document.Name}");
                 return;
             }
-
             var comp = document.GetSelectedComponent();
-
             if (comp != null)
             {
                 comp.ReferencedConfiguration = configurationName;
@@ -219,18 +196,15 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             }
         }
 
-        public  void SetDocumentReferenceVisibility(SolidworksDocument workingDocument, string name, bool visible, string featureType)
+        public void SetDocumentReferenceVisibility(SolidworksDocument workingDocument, string name, bool visible, string featureType)
         {
             if (workingDocument.IsAssemblyDoc)
             {
                 workingDocument.ClearSelection();
-
                 var children = workingDocument.Children().Where(c => c.SolidworksDocument.Name == name);
-
                 foreach (var c in children)
                 {
                     workingDocument.Select(c.Name, FeatureTypes.Component);
-
                     if (workingDocument.SelectedCount() == 1)
                     {
                         if (visible)
@@ -242,7 +216,6 @@ namespace AutomationDesigner.Build.ApplicationFunctions
                             workingDocument.HideSelected();
                         }
                     }
-
                     workingDocument.ClearSelection();
                 }
             }
@@ -251,7 +224,6 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         public string GetProperty(SolidworksDocument document, string propertyName)
         {
             var value = "";
-
             try
             {
                 value = document.ActiveConfiguration.Properties.GetValue(propertyName);
@@ -260,8 +232,29 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             {
                 LogManager.Add(ex.Message);
             }
-
             return value;
+        }
+
+        public List<string> GetAllPropertyNames(SolidworksDocument document)
+        {
+            var names = new List<string>();
+            try
+            {
+                foreach (var n in document.ActiveConfiguration.Properties)
+                {
+                    if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+                }
+            }
+            catch { }
+            try
+            {
+                foreach (var n in document.Properties)
+                {
+                    if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+                }
+            }
+            catch { }
+            return names;
         }
 
         public void ShowConfiguration(SolidworksDocument document, string configurationName)
@@ -279,17 +272,13 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         public void SetWeldmentMemberConfiguration(SolidworksDocument document, string featurename, string configurationName)
         {
             document.ClearSelection();
-
             document.Select(featurename, FeatureTypes.BodyFeature);
-
             if (document.SelectedCount() != 1)
             {
                 LogManager.Add($"Could not find {featurename} in {document.Name}");
                 return;
             }
-
             var feature = document.GetSelectedFeature();
-
             if (feature.TypeName.ToUpper() == FeatureSubTypes.WeldMemberFeat.ToUpper())
             {
                 feature.SetWeldmentConfiguration(configurationName);
@@ -299,8 +288,6 @@ namespace AutomationDesigner.Build.ApplicationFunctions
                 LogManager.Add($"Feature {featurename} in {document.Name} is not a weldment member");
                 return;
             }
-
         }
     }
-
 }

@@ -16,6 +16,8 @@ using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Excel = Microsoft.Office.Interop.Excel;
+using System.Windows.Data;
+using System.ComponentModel;
 
 namespace AutomationDesigner.Controls.Capture.Solidworks
 {
@@ -139,6 +141,10 @@ namespace AutomationDesigner.Controls.Capture.Solidworks
             Dimensions = new ObservableCollection<DimensionCapture>();
 
             Features = new ObservableCollection<FeatureCapture>();
+            FilteredDimensions = CollectionViewSource.GetDefaultView(Dimensions);
+            FilteredDimensions.Filter = FilterDim;
+            FilteredFeatures = CollectionViewSource.GetDefaultView(Features);
+            FilteredFeatures.Filter = FilterFeat;
 
             _userControl = userControl;
 
@@ -363,6 +369,19 @@ namespace AutomationDesigner.Controls.Capture.Solidworks
 
         #endregion
 
+        private bool FilterDim(object obj)
+        {
+            if (string.IsNullOrWhiteSpace(DimensionFilterText)) return true;
+            var dim = obj as DimensionCapture;
+            return dim != null && dim.Name.IndexOf(DimensionFilterText, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private bool FilterFeat(object obj)
+        {
+            if (string.IsNullOrWhiteSpace(FeatureFilterText)) return true;
+            var feat = obj as FeatureCapture;
+            return feat != null && feat.Name.IndexOf(FeatureFilterText, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
         public void Dispose()
         {
             _workSheet.SelectionChange -= UpdateSelectedCell;
@@ -370,5 +389,32 @@ namespace AutomationDesigner.Controls.Capture.Solidworks
             SolidworksApplication.StopListening();
             SolidworksApplication.DocumentChanged -= DocumentChangedHandler;
         }
+                private string _dimensionFilterText;
+        private string _featureFilterText;
+
+        public string DimensionFilterText
+        {
+            get => _dimensionFilterText;
+            set
+            {
+                _dimensionFilterText = value;
+                FilteredDimensions?.Refresh();
+                OnPropertyChanged(nameof(DimensionFilterText));
+            }
+        }
+
+        public string FeatureFilterText
+        {
+            get => _featureFilterText;
+            set
+            {
+                _featureFilterText = value;
+                FilteredFeatures?.Refresh();
+                OnPropertyChanged(nameof(FeatureFilterText));
+            }
+        }
+
+        public ICollectionView FilteredDimensions { get; private set; }
+        public ICollectionView FilteredFeatures { get; private set; }
     }
 }
