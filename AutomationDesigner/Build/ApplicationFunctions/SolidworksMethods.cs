@@ -5,7 +5,6 @@ using SolidworksWrapper.Constants;
 using SolidworksWrapper.Documents;
 using SolidworksWrapper.Enums;
 using SolidworksWrapper.General;
-using SwInterop = SolidWorks.Interop.sldworks;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,6 +20,35 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         {
             var doc = SolidworksApplication.ActiveDocument;
             var dim = doc.GetSolidworksDimension("D1@Sketch1");
+        }
+
+        private object GetCpm(SolidworksDocument document, out Type cpmType)
+        {
+            cpmType = null;
+            try
+            {
+                var cfg = document.ActiveConfiguration;
+                var fc = cfg.GetType().GetField("_configuration", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (fc != null)
+                {
+                    var iconfig = fc.GetValue(cfg);
+                    if (iconfig != null)
+                    {
+                        var pi = fc.FieldType.GetProperty("CustomPropertyManager");
+                        if (pi != null)
+                        {
+                            var cpm = pi.GetValue(iconfig);
+                            if (cpm != null)
+                            {
+                                cpmType = pi.PropertyType;
+                                return cpm;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         public void SetDimValue(SolidworksDocument workingDocument, string name, string configuration, double value)
@@ -227,25 +255,27 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         {
             try
             {
-                var props = document.ActiveConfiguration.Properties;
-                var f = props.GetType().GetField("_propertyManager", BindingFlags.NonPublic | BindingFlags.Instance);
+                Type cpmType;
+                var cpm = GetCpm(document, out cpmType);
 
-                if (f == null)
+                if (cpm == null || cpmType == null)
                 {
-                    LogManager.Add($"PM field not found on {props.GetType().FullName}");
+                    LogManager.Add("GetCpm returned null");
                 }
                 else
                 {
-                    var cpm = f.GetValue(props) as SwInterop.ICustomPropertyManager;
-
-                    if (cpm == null)
+                    var mi = cpmType.GetMethod("Get6");
+                    if (mi == null)
                     {
-                        LogManager.Add("PM cast failed");
+                        LogManager.Add("Get6 method not found on interface");
                     }
                     else
                     {
-                        string v = ""; string rv = ""; bool wr = false; bool sw = false;
-                        cpm.Get6(propertyName, false, ref v, ref rv, ref wr, ref sw);
+                        object[] args = new object[] { propertyName, false, "", "", false, false };
+                        mi.Invoke(cpm, args);
+
+                        var rv = args[3] as string;
+                        var v = args[2] as string;
 
                         if (!string.IsNullOrEmpty(rv)) return rv;
                         if (!string.IsNullOrEmpty(v)) return v;
