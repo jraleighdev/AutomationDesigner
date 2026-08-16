@@ -22,44 +22,32 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             var dim = doc.GetSolidworksDimension("D1@Sketch1");
         }
 
-        private object FindComField(object root, string pattern)
+        private List<KeyValuePair<Type, object>> GetRawManagers(SolidworksDocument document)
         {
-            if (root == null) return null;
-            var fields = root.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-            foreach (var f in fields)
+            var list = new List<KeyValuePair<Type, object>>();
+            try
             {
-                if ((f.FieldType.FullName ?? "").Contains(pattern))
+                var cfgProps = document.ActiveConfiguration.Properties;
+                var f1 = cfgProps.GetType().GetField("_propertyManager", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (f1 != null)
                 {
-                    var v = f.GetValue(root);
-                    if (v != null) return v;
+                    var v = f1.GetValue(cfgProps);
+                    if (v != null) list.Add(new KeyValuePair<Type, object>(f1.FieldType, v));
                 }
             }
-            return null;
-        }
-
-        private object GetComPropertyManager(SolidworksDocument document)
-        {
-            var cfg = document.ActiveConfiguration;
-
-            var iconfig = FindComField(cfg, "IConfiguration");
-            if (iconfig == null) iconfig = FindComField(cfg, "Configuration");
-
-            if (iconfig != null)
+            catch { }
+            try
             {
-                var prop = iconfig.GetType().GetProperty("CustomPropertyManager");
-                if (prop != null)
+                var docProps = document.Properties;
+                var f2 = docProps.GetType().GetField("_propertyManager", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (f2 != null)
                 {
-                    var v = prop.GetValue(iconfig);
-                    if (v != null) return v;
+                    var v = f2.GetValue(docProps);
+                    if (v != null) list.Add(new KeyValuePair<Type, object>(f2.FieldType, v));
                 }
-                var fld = FindComField(iconfig, "CustomPropertyManager");
-                if (fld != null) return fld;
             }
-
-            var direct = FindComField(document.ActiveConfiguration.Properties, "CustomPropertyManager");
-            if (direct != null) return direct;
-
-            return null;
+            catch { }
+            return list;
         }
 
         public void SetDimValue(SolidworksDocument workingDocument, string name, string configuration, double value)
@@ -266,25 +254,26 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         {
             try
             {
-                var cpm = GetComPropertyManager(document);
-                if (cpm != null)
-                {
-                    var mi = cpm.GetType().GetMethod("Get6") ?? cpm.GetType().GetMethod("Get5");
-                    if (mi != null)
-                    {
-                        var ps = mi.GetParameters();
-                        var args = new object[ps.Length];
-                        args[0] = propertyName;
-                        if (ps.Length > 1) args[1] = false;
-                        for (int k = 2; k < ps.Length; k++)
-                        {
-                            args[k] = ps[k].ParameterType.IsValueType ? Activator.CreateInstance(ps[k].ParameterType) : null;
-                        }
-                        mi.Invoke(cpm, args);
+                var managers = GetRawManagers(document);
 
-                        if (ps.Length >= 4 && args[3] is string s3 && !string.IsNullOrEmpty(s3)) return s3;
-                        if (ps.Length >= 3 && args[2] is string s2 && !string.IsNullOrEmpty(s2)) return s2;
-                    }
+                if (managers.Count == 0)
+                {
+                    LogManager.Add("No raw property manager found");
+                }
+
+                foreach (var pair in managers)
+                {
+                    var mi = pair.Key.GetMethod("Get6");
+                    if (mi == null) continue;
+
+                    object[] args = new object[] { propertyName, false, "", "", false, false };
+                    mi.Invoke(pair.Value, args);
+
+                    var resVal = args[3] as string;
+                    var val = args[2] as string;
+
+                    if (!string.IsNullOrEmpty(resVal)) return resVal;
+                    if (!string.IsNullOrEmpty(val)) return val;
                 }
             }
             catch (Exception ex)
@@ -308,19 +297,20 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             var names = new List<string>();
             try
             {
-                var cpm = GetComPropertyManager(document);
-                if (cpm != null)
+                foreach (var pair in GetRawManagers(document))
                 {
-                    var mi = cpm.GetType().GetMethod("GetNames");
-                    if (mi != null)
+                    var mi = pair.Key.GetMethod("GetNames");
+                    if (mi == null) continue;
+
+                    var result = mi.Invoke(pair.Value, null) as Array;
+                    if (result == null) continue;
+
+                    foreach (var item in result)
                     {
-                        var result = mi.Invoke(cpm, null) as Array;
-                        if (result != null)
+                        if (item != null)
                         {
-                            foreach (var item in result)
-                            {
-                                if (item != null) names.Add(item.ToString());
-                            }
+                            var n = item.ToString();
+                            if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
                         }
                     }
                 }
