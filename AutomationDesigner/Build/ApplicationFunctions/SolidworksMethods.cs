@@ -8,7 +8,6 @@ using SolidworksWrapper.General;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -22,32 +21,11 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             var dim = doc.GetSolidworksDimension("D1@Sketch1");
         }
 
-        private List<KeyValuePair<Type, object>> GetRawManagers(SolidworksDocument document)
+        private dynamic GetActiveModel()
         {
-            var list = new List<KeyValuePair<Type, object>>();
-            try
-            {
-                var cfgProps = document.ActiveConfiguration.Properties;
-                var f1 = cfgProps.GetType().GetField("_propertyManager", BindingFlags.NonPublic | BindingFlags.Instance);
-                if (f1 != null)
-                {
-                    var v = f1.GetValue(cfgProps);
-                    if (v != null) list.Add(new KeyValuePair<Type, object>(f1.FieldType, v));
-                }
-            }
-            catch { }
-            try
-            {
-                var docProps = document.Properties;
-                var f2 = docProps.GetType().GetField("_propertyManager", BindingFlags.NonPublic | BindingFlags.Instance);
-                if (f2 != null)
-                {
-                    var v = f2.GetValue(docProps);
-                    if (v != null) list.Add(new KeyValuePair<Type, object>(f2.FieldType, v));
-                }
-            }
-            catch { }
-            return list;
+            var app = System.Runtime.InteropServices.Marshal.GetActiveObject("SldWorks.Application");
+            dynamic d = app;
+            return d.ActiveDoc;
         }
 
         public void SetDimValue(SolidworksDocument workingDocument, string name, string configuration, double value)
@@ -254,31 +232,39 @@ namespace AutomationDesigner.Build.ApplicationFunctions
         {
             try
             {
-                var managers = GetRawManagers(document);
-
-                if (managers.Count == 0)
+                dynamic model = GetActiveModel();
+                if (model != null)
                 {
-                    LogManager.Add("No raw property manager found");
-                }
+                    // اول پروپرتی‌های مخصوص کانفیگ فعال (Configuration Specific)
+                    try
+                    {
+                        dynamic cfg = model.ActiveConfiguration;
+                        dynamic cpm = cfg.CustomPropertyManager;
+                        string v = ""; string rv = ""; bool wr = false; bool sw = false;
+                        cpm.Get6(propertyName, false, ref v, ref rv, ref wr, ref sw);
+                        if (!string.IsNullOrEmpty(rv)) return rv;
+                        if (!string.IsNullOrEmpty(v)) return v;
+                    }
+                    catch { }
 
-                foreach (var pair in managers)
-                {
-                    var mi = pair.Key.GetMethod("Get6");
-                    if (mi == null) continue;
+                    // بعد پروپرتی‌های عمومی فایل (Custom Tab)
+                    try
+                    {
+                        dynamic ext = model.Extension;
+                        dynamic cpm2 = ext.CustomPropertyManager[""];
+                        string v2 = ""; string rv2 = ""; bool wr2 = false; bool sw2 = false;
+                        cpm2.Get6(propertyName, false, ref v2, ref rv2, ref wr2, ref sw2);
+                        if (!string.IsNullOrEmpty(rv2)) return rv2;
+                        if (!string.IsNullOrEmpty(v2)) return v2;
+                    }
+                    catch { }
 
-                    object[] args = new object[] { propertyName, false, "", "", false, false };
-                    mi.Invoke(pair.Value, args);
-
-                    var resVal = args[3] as string;
-                    var val = args[2] as string;
-
-                    if (!string.IsNullOrEmpty(resVal)) return resVal;
-                    if (!string.IsNullOrEmpty(val)) return val;
+                    LogManager.Add($"Get6 returned empty for {propertyName}");
                 }
             }
             catch (Exception ex)
             {
-                LogManager.Add($"Get6 failed: {ex.Message}");
+                LogManager.Add($"COM Get6 failed: {ex.Message}");
             }
 
             try
@@ -297,20 +283,25 @@ namespace AutomationDesigner.Build.ApplicationFunctions
             var names = new List<string>();
             try
             {
-                foreach (var pair in GetRawManagers(document))
+                dynamic model = GetActiveModel();
+                if (model != null)
                 {
-                    var mi = pair.Key.GetMethod("GetNames");
-                    if (mi == null) continue;
+                    var collectors = new List<dynamic>();
+                    try { collectors.Add(model.ActiveConfiguration.CustomPropertyManager); } catch { }
+                    try { collectors.Add(model.Extension.CustomPropertyManager[""]); } catch { }
 
-                    var result = mi.Invoke(pair.Value, null) as Array;
-                    if (result == null) continue;
-
-                    foreach (var item in result)
+                    foreach (dynamic cpm in collectors)
                     {
-                        if (item != null)
+                        object result = cpm.GetNames();
+                        var arr = result as Array;
+                        if (arr == null) continue;
+                        foreach (var item in arr)
                         {
-                            var n = item.ToString();
-                            if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+                            if (item != null)
+                            {
+                                var n = item.ToString();
+                                if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+                            }
                         }
                     }
                 }
