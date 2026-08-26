@@ -11,6 +11,7 @@ using Microsoft.Office.Interop.Excel;
 using SolidworksWrapper;
 using SolidworksWrapper.Documents;
 using AutomationDesigner.Constants;
+using AutomationDesigner.Logs;
 using AutomationDesigner.Enums;
 using AutomationDesigner.Helpers;
 using System.Collections.Specialized;
@@ -154,6 +155,12 @@ namespace AutomationDesigner.Build
                     case Commands.Equation:
                         _methods.SetEquation(_workingDocument, GetString(i, nameCol), GetDouble(i, value));
                         break;
+                    case Commands.GetEquationValue:
+                        SetValue(i, value, _methods.GetEquation(_workingDocument, GetString(i, nameCol)));
+                        break;
+                    case Commands.RunMacro:
+                        RunSolidworksMacro(GetString(i, nameCol), GetString(i, value));
+                        break;
                     case Commands.SetProperty:
                         _methods.SetProperty(_workingDocument, GetString(i, nameCol), GetString(i, value));
                         break;
@@ -281,6 +288,30 @@ namespace AutomationDesigner.Build
                 SolidworksApplication.ActiveDocument.ForceRebuildAll();
 
                 SolidworksApplication.ActiveDocument.Save();
+            }
+        }
+                private void RunSolidworksMacro(string macroPath, string procName)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(procName)) procName = "Main";
+
+                if (!System.IO.Path.IsPathRooted(macroPath))
+                {
+                    var workbook = (Excel.Workbook)_worksheet.Parent;
+                    macroPath = System.IO.Path.Combine(workbook.Path, macroPath);
+                }
+
+                object swApp = System.Runtime.InteropServices.Marshal.GetActiveObject("SldWorks.Application");
+
+                object[] args = { macroPath, "", procName };
+                swApp.GetType().InvokeMember("RunMacro",
+                    System.Reflection.BindingFlags.InvokeMethod, null, swApp, args);
+            }
+            catch (Exception ex)
+            {
+                var inner = ex.InnerException != null ? " | Inner: " + ex.InnerException.Message : "";
+                LogManager.Add($"RunMacro failed: {ex.Message}{inner}");
             }
         }
     }
